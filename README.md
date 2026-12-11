@@ -74,7 +74,9 @@ tailscale serve --bg http://127.0.0.1:3070
 2. 浏览器（安卓推荐 Chrome / Edge，iOS 推荐 Safari）访问 `https://<你的MagicDNS域名>`。
 3. 点击浏览器菜单 **「安装应用」/「添加到主屏幕」** 即可全屏使用。
 
-> **可选额外口令保护**：如需在 Tailscale 内网认证之上再加一层访问口令，可在 `.env` 中配置 `PORTA_REQUIRE_AUTH=1` 与 `PORTA_ACCESS_TOKEN=<随机强口令>`。
+> **可选功能（默认关闭、默认不部署）**：
+> - **额外口令保护**：如需在 Tailscale 内网认证之上再加一层访问口令，可在 `.env` 中配置 `PORTA_REQUIRE_AUTH=1` 与 `PORTA_ACCESS_TOKEN=<随机强口令>`。
+> - **息屏 / 手表推送通知**：默认不启用。如需在手机息屏或智能手表上接收任务完成/审批提醒，可在 `.env` 中按需配置 `PORTA_NOTIFY_WEBHOOK_URL`（支持钉钉/飞书/通用 Webhook）与 `PORTA_NOTIFY_ONLY_WHEN_MOBILE_ONLINE=1`（仅手机连上 Tailscale 时推送），重启后可用 `POST http://127.0.0.1:3170/api/notify/test` 测试。
 
 ---
 
@@ -98,7 +100,8 @@ tailscale serve --bg http://127.0.0.1:3070
 5. 完成后告诉我：
    - 手机端访问的 `https://<MagicDNS域名>` 地址；
    - 如何通过双击 `scripts\start-tailscale-hidden.vbs` 实现后台静默启动与 Antigravity 进程联动；
-   - 以后修改前端代码后如何重新 `pnpm --filter @porta/web build` 生效。
+   - 以后修改前端代码后如何重新 `pnpm --filter @porta/web build` 生效；
+   - **默认不要部署消息推送通知**，但在部署完成后请主动告知我并询问：是否需要启用可选的「息屏/手表 Webhook 推送（支持钉钉 / 飞书 + 仅手机连接 Tailscale 时提醒）」。
 ```
 
 ---
