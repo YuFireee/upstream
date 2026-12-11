@@ -12,12 +12,11 @@ interface ModelConfig {
 
 interface Props {
   selectedModel: string | null;
-  onSelect: (model: string) => void;
+  onSelect: (model: string | null) => void;
 }
 
 export function ModelSelector({ selectedModel, onSelect }: Props) {
   const [models, setModels] = useState<ModelConfig[]>([]);
-  const [defaultModel, setDefaultModel] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [fetchError, setFetchError] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -27,9 +26,6 @@ export function ModelSelector({ selectedModel, onSelect }: Props) {
       try {
         const data = await api.models();
         setModels(data.clientModelConfigs ?? []);
-        setDefaultModel(
-          data.defaultOverrideModelConfig?.modelOrAlias?.model ?? null,
-        );
         setFetchError(false);
         return;
       } catch {
@@ -57,9 +53,11 @@ export function ModelSelector({ selectedModel, onSelect }: Props) {
     return () => document.removeEventListener("mousedown", handler);
   }, [open]);
 
-  const active = selectedModel ?? defaultModel;
+  const active = selectedModel;
   const activeLabel =
-    models.find((m) => m.modelOrAlias.model === active)?.label ?? "Model";
+    selectedModel === null
+      ? "跟随电脑"
+      : (models.find((m) => m.modelOrAlias.model === selectedModel)?.label ?? "模型");
 
   return (
     <div className="model-selector" ref={ref}>
@@ -69,7 +67,7 @@ export function ModelSelector({ selectedModel, onSelect }: Props) {
           if (fetchError || models.length === 0) fetchModels();
           setOpen((v) => !v);
         }}
-        title="Select model"
+        title="选择模型"
       >
         <span className="model-selector-label">{activeLabel}</span>
         <span className="model-selector-caret">▾</span>
@@ -85,9 +83,19 @@ export function ModelSelector({ selectedModel, onSelect }: Props) {
                 justifyContent: "center",
               }}
             >
-              ⟳ Retry loading models
+              ⟳ 重试加载模型
             </button>
           )}
+          <button
+            className={`model-option ${selectedModel === null ? "active" : ""}`}
+            onClick={() => {
+              onSelect(null);
+              setOpen(false);
+            }}
+          >
+            <span className="model-option-label">跟随电脑当前对话</span>
+            <span className="model-option-meta">不修改</span>
+          </button>
           {models.map((m) => {
             const isActive = m.modelOrAlias.model === active;
             const quota = m.quotaInfo?.remainingFraction ?? 1;
@@ -107,7 +115,7 @@ export function ModelSelector({ selectedModel, onSelect }: Props) {
                       <IconCamera size={12} />{" "}
                     </>
                   )}
-                  {quota < 1 && (
+                  {m.quotaInfo?.remainingFraction !== undefined && (
                     <span
                       className="model-quota"
                       style={{

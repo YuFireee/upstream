@@ -648,11 +648,14 @@ export function registerConversationRoutes(app: Hono): void {
         const typeConfig =
           plannerType === "planning" ? { planning: {} } : { conversational: {} };
 
-        if (model || plannerType) {
+        // Only send cascadeConfig when a valid model is explicitly selected;
+        // sending plannerConfig without requestedModel resets Antigravity's
+        // Model Selection to empty and terminates execution.
+        if (model) {
           req.cascadeConfig = {
             plannerConfig: {
               plannerTypeConfig: typeConfig,
-              ...(model ? { requestedModel: { model } } : {}),
+              requestedModel: { model },
             },
           };
         }

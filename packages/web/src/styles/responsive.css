@@ -328,6 +328,12 @@
 
   .model-selector-dropdown {
     min-width: 180px;
+    max-width: calc(100vw - 24px);
+  }
+
+  .chat-input-bottom-right .model-selector-dropdown {
+    left: auto;
+    right: 0;
   }
 
   .model-option {

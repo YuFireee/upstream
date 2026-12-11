@@ -110,16 +110,16 @@ function ImplementationPlanBlock({
           <IconList size={13} />
         </span>
         <span className="implementation-plan-label">
-          {live ? "Live implementation plan" : "Implementation plan"}
+          {live ? "实时思考与计划" : "思考与计划"}
         </span>
         {live && (
-          <span className="implementation-plan-live-badge">Live</span>
+          <span className="implementation-plan-live-badge">进行中</span>
         )}
         {durationLabel && (
           <span className="implementation-plan-meta">{durationLabel}</span>
         )}
         <span className="implementation-plan-action">
-          {open ? "Hide" : "View"}
+          {open ? "收起" : "展开"}
         </span>
         <span className="implementation-plan-chevron">
           <IconChevron size={13} />
@@ -130,7 +130,7 @@ function ImplementationPlanBlock({
         <div className="implementation-plan-actions">
           <button
             className="msg-action-btn implementation-plan-copy"
-            title="Copy implementation plan"
+            title="复制计划内容"
             onClick={() => {
               navigator.clipboard.writeText(plan).then(() => {
                 setCopied(true);
@@ -175,6 +175,7 @@ interface LiveImplementationPlan {
 
 function latestImplementationPlan(
   steps: ChatMessage["step"][],
+  baseOffset = 0,
 ): LiveImplementationPlan | null {
   for (let index = steps.length - 1; index >= 0; index--) {
     const step = steps[index];
@@ -183,7 +184,7 @@ function latestImplementationPlan(
       return {
         plan,
         duration: step?.plannerResponse?.thinkingDuration,
-        stepIndex: index,
+        stepIndex: baseOffset + index,
       };
     }
   }
@@ -363,6 +364,8 @@ function SystemMessage({
 interface MediaItem {
   mimeType?: string;
   inlineData?: string;
+  uri?: string;
+  thumbnail?: string;
   payload?: { case?: string; value?: string };
 }
 
@@ -374,25 +377,45 @@ function MediaThumbs({
   media: unknown[];
   onImageClick?: (src: string) => void;
 }) {
+  const apiBase = import.meta.env.VITE_API_BASE ?? "";
   return (
     <div className="message-media">
       {media.map((m, i) => {
         const item = m as MediaItem;
         const mimeType = item.mimeType ?? "image/png";
         const inlineData =
-          item.inlineData ??
-          (item.payload?.case === "inlineData"
+          (item.inlineData && item.inlineData.length > 0
+            ? item.inlineData
+            : undefined) ??
+          (item.payload?.case === "inlineData" && item.payload.value
             ? item.payload.value
             : undefined);
-        if (!inlineData) return null;
-        const src = `data:${mimeType};base64,${inlineData}`;
+
+        let fullSrc: string | null = null;
+        let thumbSrc: string | null = null;
+
+        if (inlineData) {
+          fullSrc = `data:${mimeType};base64,${inlineData}`;
+          thumbSrc = fullSrc;
+        } else if (item.uri) {
+          fullSrc = `${apiBase}/api/files?path=${encodeURIComponent(item.uri)}`;
+          thumbSrc = item.thumbnail
+            ? `data:image/jpeg;base64,${item.thumbnail}`
+            : fullSrc;
+        } else if (item.thumbnail) {
+          fullSrc = `data:image/jpeg;base64,${item.thumbnail}`;
+          thumbSrc = fullSrc;
+        }
+
+        if (!thumbSrc || !fullSrc) return null;
+        const clickSrc = fullSrc;
         return (
           <img
             key={i}
-            src={src}
-            alt="attachment"
+            src={thumbSrc}
+            alt="附件图片"
             className="message-media-thumb"
-            onClick={() => onImageClick?.(src)}
+            onClick={() => onImageClick?.(clickSrc)}
           />
         );
       })}
@@ -406,7 +429,7 @@ function CopyButton({ text }: { text: string }) {
   return (
     <button
       className="msg-action-btn"
-      title="Copy"
+      title="复制"
       onClick={() => {
         navigator.clipboard.writeText(text).then(() => {
           setCopied(true);
@@ -475,13 +498,17 @@ const MessageBubble = memo(
                   className={`msg-action-btn ${isLocked ? "locked" : ""}`}
                   onClick={() => {
                     if (!isLocked) {
+                      const confirmed = window.confirm(
+                        "确定要回退到此消息吗？\n\n⚠️ 回退不可撤销：会删除此消息之后的全部对话，并将电脑上未提交的文件修改一并回滚到当时状态。",
+                      );
+                      if (!confirmed) return;
                       onRevert(
                         msg.stepIndex,
                         msg.role === "user" ? msg.content : undefined,
                       );
                     }
                   }}
-                  title="Revert"
+                  title="回退到此消息"
                   disabled={isLocked}
                 >
                   <IconUndo size={13} />
@@ -578,6 +605,7 @@ export function ChatPanel({
 }: Props) {
   const {
     steps: rawSteps,
+    baseOffset,
     loading,
     refresh,
     hardRefresh,
@@ -637,10 +665,13 @@ export function ChatPanel({
     }
   }, [cascadeId]);
 
-  const serverMessages = useMemo(() => stepsToMessages(rawSteps), [rawSteps]);
+  const serverMessages = useMemo(
+    () => stepsToMessages(rawSteps, baseOffset),
+    [rawSteps, baseOffset],
+  );
   const liveImplementationPlan = useMemo(
-    () => latestImplementationPlan(rawSteps),
-    [rawSteps],
+    () => latestImplementationPlan(rawSteps, baseOffset),
+    [rawSteps, baseOffset],
   );
   const {
     messages,
@@ -796,7 +827,7 @@ export function ChatPanel({
       if (failedImages.current.has(img.src)) {
         img.dataset.failed = "1";
         img.removeAttribute("src");
-        img.alt = "⚠ Image not found";
+        img.alt = "⚠ 图片未找到";
         return;
       }
       img.addEventListener(
@@ -805,7 +836,7 @@ export function ChatPanel({
           failedImages.current.add(img.src);
           img.dataset.failed = "1";
           img.removeAttribute("src");
-          img.alt = "⚠ Image not found";
+          img.alt = "⚠ 图片未找到";
         },
         { once: true },
       );
@@ -843,7 +874,7 @@ export function ChatPanel({
           <div className="chat-empty-icon">
             <IconMessageCircle size={48} />
           </div>
-          <div className="chat-empty-text">No messages yet</div>
+          <div className="chat-empty-text">暂无消息</div>
         </div>
       </div>
     );
@@ -935,7 +966,7 @@ export function ChatPanel({
         <button
           className="scroll-to-bottom-btn"
           onClick={scrollToBottom}
-          aria-label="Scroll to bottom"
+          aria-label="滚动到底部"
         >
           ↓
         </button>

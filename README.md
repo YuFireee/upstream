@@ -1,5 +1,7 @@
 # Porta
 
+> 🇨🇳 **中文增强版说明 / Chinese Edition Guide**: 请查看 [README_CN.md](README_CN.md)（含中文汉化、Tailscale HTTPS 一键部署、Antigravity 2.0 兼容修复及防误触安全增强）。
+
 [![CI](https://github.com/L1M80/porta/actions/workflows/ci.yml/badge.svg)](https://github.com/L1M80/porta/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Version](https://img.shields.io/badge/version-0.16.3-green)

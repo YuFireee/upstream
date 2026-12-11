@@ -4,7 +4,7 @@ import type { TargetApp, TrajectoryStep } from "../types";
 import { useAppResume } from "./useAppResume";
 
 /** How many steps to fetch on initial load and each lazy-load page. */
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 25;
 
 interface CachedStepsPage {
   offset: number;
@@ -42,6 +42,8 @@ function readCachedSteps(
 interface UseStepsStreamResult {
   /** All loaded steps (ordered oldest → newest). */
   steps: TrajectoryStep[];
+  /** Absolute offset of steps[0] in the full trajectory. */
+  baseOffset: number;
   loading: boolean;
   error: string | null;
   /** Whether older steps exist above the currently loaded window. */
@@ -86,6 +88,7 @@ export function useStepsStream(
   const [steps, setSteps] = useState<TrajectoryStep[]>(
     initialCachedPage.steps,
   );
+  const [baseOffset, setBaseOffset] = useState(initialCachedPage.offset);
   const [loading, setLoading] = useState(initialCachedPage.steps.length === 0);
   const [error, setError] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(initialCachedPage.offset > 0);
@@ -167,6 +170,7 @@ export function useStepsStream(
       baseOffsetRef.current = offset;
       endOffsetRef.current = offset + fetchedSteps.length;
       stepsRef.current = fetchedSteps;
+      setBaseOffset(offset);
       setSteps([...fetchedSteps]);
       saveStepsToCache(fetchedSteps, offset);
       setHasMore(offset > 0);
@@ -415,6 +419,7 @@ export function useStepsStream(
       // Prepend to existing steps
       baseOffsetRef.current = actualOffset;
       stepsRef.current = [...olderSteps, ...stepsRef.current];
+      setBaseOffset(actualOffset);
       setSteps([...stepsRef.current]);
       saveStepsToCache(stepsRef.current, actualOffset);
       setHasMore(actualOffset > 0);
@@ -430,30 +435,29 @@ export function useStepsStream(
   }, [cascadeId, loadingOlder, saveStepsToCache]);
 
   const syncLatestSteps = useCallback(
-    async (reconnectMode: "always" | "if-running") => {
+    async (reconnectMode: "always" | "if-running", attempt = 0) => {
       const gen = genRef.current;
 
       try {
-        const isUnknown = totalRef.current === 0;
-        const startOffset = isUnknown
-          ? 0
-          : Math.max(0, totalRef.current - PAGE_SIZE);
+        // Always ask the server for the true latest tail so stale totalRef
+        // after backgrounding never misses newly-added steps.
         const result = await api.getSteps(
           cascadeId,
-          startOffset,
+          0,
           undefined,
-          isUnknown ? PAGE_SIZE : undefined,
+          PAGE_SIZE,
         );
         if (!mountedRef.current || gen !== genRef.current) return;
 
         const fetchedSteps = result.steps ?? [];
-        const fetchedOffset = result.offset ?? startOffset;
+        const fetchedOffset = result.offset ?? 0;
 
         if (stepsRef.current.length === 0) {
           // First load — just set everything
           baseOffsetRef.current = fetchedOffset;
           endOffsetRef.current = fetchedOffset + fetchedSteps.length;
           stepsRef.current = fetchedSteps;
+          setBaseOffset(fetchedOffset);
           setSteps([...fetchedSteps]);
           saveStepsToCache(fetchedSteps, fetchedOffset);
           setHasMore(fetchedOffset > 0);
@@ -476,6 +480,7 @@ export function useStepsStream(
           baseOffsetRef.current = newBase;
           endOffsetRef.current = Math.max(currentEnd, fetchedEnd);
           stepsRef.current = merged;
+          setBaseOffset(newBase);
           setSteps([...merged]);
           saveStepsToCache(merged, newBase);
           setHasMore(newBase > 0);
@@ -483,14 +488,24 @@ export function useStepsStream(
         setError(null);
 
         const socket = wsRef.current;
-        const socketAlive =
-          !!socket && socket.readyState < WebSocket.CLOSING;
-        if (socketAlive) return;
-
         if (reconnectMode === "always") {
+          // On mobile background resume, Android often leaves a zombie OPEN
+          // WebSocket that silently drops frames. Force a clean reconnect and
+          // clear any stale running indicator until WS `ready` confirms state.
+          setWsRunning(false);
+          if (socket) {
+            clearReconnectTimer();
+            socket.onclose = null;
+            socket.close();
+            wsRef.current = null;
+          }
           connectWs(endOffsetRef.current);
           return;
         }
+
+        const socketAlive =
+          !!socket && socket.readyState < WebSocket.CLOSING;
+        if (socketAlive) return;
 
         let shouldReconnect = runningHintRef.current;
         if (!shouldReconnect) {
@@ -506,9 +521,17 @@ export function useStepsStream(
       } catch (err) {
         if (!mountedRef.current || gen !== genRef.current) return;
         console.error("Soft refresh failed:", err);
+        // Mobile network / Tailscale may still be waking up right on resume; retry once.
+        if (reconnectMode === "always" && attempt < 1) {
+          setTimeout(() => {
+            if (mountedRef.current && gen === genRef.current) {
+              void syncLatestSteps(reconnectMode, attempt + 1);
+            }
+          }, 1200);
+        }
       }
     },
-    [cascadeId, connectWs, saveStepsToCache],
+    [cascadeId, connectWs, clearReconnectTimer, saveStepsToCache],
   );
 
   // ── Soft refresh: merge new steps without clearing existing messages ──
@@ -529,6 +552,7 @@ export function useStepsStream(
     stepsRef.current = [];
     baseOffsetRef.current = 0;
     endOffsetRef.current = 0;
+    setBaseOffset(0);
     setSteps([]);
     saveStepsToCache([], 0);
     setLoading(true);
@@ -551,6 +575,7 @@ export function useStepsStream(
 
   return {
     steps,
+    baseOffset,
     loading,
     error,
     hasMore,

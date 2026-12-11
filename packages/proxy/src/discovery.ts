@@ -369,7 +369,10 @@ async function enrichReachableInstances(
  */
 export async function discoverInstances(): Promise<LSInstance[]> {
   const daemonInstances = await discoverFromDaemon();
-  const processInstances = await discoverFromProcess();
+  // On Windows, discoverFromProcess spawns PowerShell + WMI (several seconds).
+  // Skip it whenever daemon discovery already found live LS instance(s).
+  const processInstances =
+    daemonInstances.length > 0 ? [] : await discoverFromProcess();
 
   const instanceMap = new Map<number, LSInstance>();
 
@@ -409,7 +412,7 @@ export class LSDiscovery {
   private pendingDiscovery: Promise<LSInstance[]> | null = null;
   private discoveryGeneration = 0;
 
-  constructor(ttlMs = 10_000) {
+  constructor(ttlMs = 120_000) {
     this.ttlMs = ttlMs;
   }
 

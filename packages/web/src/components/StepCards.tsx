@@ -33,7 +33,7 @@ function StepCopyBtn({ text }: { text: string }) {
   return (
     <button
       className="msg-action-btn step-copy-btn"
-      title="Copy"
+      title="复制"
       onClick={(e) => {
         e.stopPropagation();
         navigator.clipboard.writeText(text).then(() => {
@@ -109,12 +109,12 @@ export function FilePermissionCard({
         </span>
         <span className="step-card-desc">
           {permissionRequest.action === "write_file"
-            ? "Allow write access to this path: "
+            ? "请求写入此路径："
             : permissionRequest.action === "read_file"
-              ? "Allow read access to this path: "
-              : "File access requested: "}
+              ? "请求读取此路径："
+              : "请求访问文件："}
           <code className="step-card-file">{displayPath}</code>
-          {isDir ? " (directory)" : ""}
+          {isDir ? "（目录）" : ""}
         </span>
       </div>
       {permissionRequest.blockReason && (
@@ -131,14 +131,14 @@ export function FilePermissionCard({
             className="approve-btn file-permission-btn deny"
             onClick={() => handleResponse(false, 0)}
           >
-            Deny
+            拒绝
           </button>
           {usesGenericPermission ? (
             <button
               className="approve-btn file-permission-btn allow-conversation"
               onClick={() => handleResponse(true, 0)}
             >
-              Allow
+              允许
             </button>
           ) : (
             <>
@@ -146,7 +146,7 @@ export function FilePermissionCard({
                 className="approve-btn file-permission-btn allow-once"
                 onClick={() => handleResponse(true, PERMISSION_SCOPE_ONCE)}
               >
-                Allow Once
+                仅允许本次
               </button>
               <button
                 className="approve-btn file-permission-btn allow-conversation"
@@ -154,7 +154,7 @@ export function FilePermissionCard({
                   handleResponse(true, PERMISSION_SCOPE_CONVERSATION)
                 }
               >
-                Allow This Conversation
+                本对话始终允许
               </button>
             </>
           )}
@@ -207,7 +207,7 @@ export function PermissionCard({
       );
     } catch {
       setResponded(false);
-      setError("Could not send the response. Please try again.");
+      setError("发送响应失败，请重试。");
     }
   };
 
@@ -217,14 +217,14 @@ export function PermissionCard({
         <span className="step-card-icon"><IconLock size={12} /></span>
         <span className="step-card-desc">
           {action === "read_url"
-            ? "Allow web access to: "
-            : "Allow tool access: "}
-          <code className="step-card-file">{target || toolName || action || "Permission requested"}</code>
+            ? "请求访问网页："
+            : "请求调用工具："}
+          <code className="step-card-file">{target || toolName || action || "权限请求"}</code>
         </span>
       </div>
       {(description || detail) && (
         <div className="step-card-cwd">
-          {description || "Permission requested"}
+          {description || "权限请求"}
           {detail && ` (${detail})`}
         </div>
       )}
@@ -235,13 +235,13 @@ export function PermissionCard({
             className="approve-btn file-permission-btn deny"
             onClick={() => void handleResponse(false)}
           >
-            Deny
+            拒绝
           </button>
           <button
             className="approve-btn file-permission-btn allow-conversation"
             onClick={() => void handleResponse(true)}
           >
-            Allow
+            允许
           </button>
         </div>
       )}
@@ -391,7 +391,7 @@ export function AskQuestionCard({
         <span className="step-card-icon">
           <IconMessageCircle size={12} />
         </span>
-        <span className="step-card-desc">Input requested</span>
+        <span className="step-card-desc">等待你的回答</span>
       </div>
       <div className="ask-question-body">
         {questions.map((question, questionIndex) => {
@@ -443,7 +443,7 @@ export function AskQuestionCard({
               {showWriteIn && (
                 <textarea
                   className="ask-question-write-in"
-                  aria-label="Custom answer"
+                  aria-label="自定义回答"
                   value={writeIns[questionIndex] ?? ""}
                   disabled={!canRespond}
                   onChange={(event) =>
@@ -467,7 +467,7 @@ export function AskQuestionCard({
             disabled={submitting}
             onClick={() => void handleSubmit(true)}
           >
-            Skip
+            跳过
           </button>
           <button
             className="approve-btn ask-question-btn submit"
@@ -475,7 +475,7 @@ export function AskQuestionCard({
             disabled={!hasAnswer || submitting}
             onClick={() => void handleSubmit(false)}
           >
-            Submit
+            提交
           </button>
         </div>
       )}
@@ -537,7 +537,7 @@ export function CommandCard({ step, onCommandAction }: CommandCardProps) {
       <button
         className="step-card-header"
         onClick={() => output && setExpanded((v) => !v)}
-        title={output ? "Toggle output" : undefined}
+        title={output ? "展开/收起输出" : undefined}
       >
         <span className="step-card-icon">
           <IconTerminal size={12} />
@@ -554,20 +554,20 @@ export function CommandCard({ step, onCommandAction }: CommandCardProps) {
         <div className="step-card-actions command-action-bar">
           <span className="command-waiting-label">
             <span className="waiting-dot" />
-            Waiting for approval
+            等待审批
           </span>
           <div className="command-action-buttons">
             <button
               className="approve-btn command-action-btn reject"
               onClick={() => handleAction(false)}
             >
-              Reject
+              拒绝
             </button>
             <button
               className="approve-btn command-action-btn approve"
               onClick={() => handleAction(true)}
             >
-              Approve
+              允许
             </button>
           </div>
         </div>
@@ -617,7 +617,7 @@ export function CodeActionCard({ step }: CodeActionCardProps) {
 
   const toolName = step.metadata?.toolCall?.name ?? "";
 
-  const description = ca.description ?? "Code change";
+  const description = ca.description ?? "代码修改";
   const fileUri: string = ca.actionResult?.edit?.absoluteUri ?? "";
   const fileName = fileUri ? basename(fileUri) : "";
   const diffLines: DiffLine[] =
@@ -646,7 +646,7 @@ export function CodeActionCard({ step }: CodeActionCardProps) {
       <button
         className="step-card-header"
         onClick={() => hasDiff && setExpanded((v) => !v)}
-        title={hasDiff ? "Toggle diff" : undefined}
+        title={hasDiff ? "展开/收起代码差异" : undefined}
       >
         <span className="step-card-icon">{iconEl}</span>
         <span className="diff-stat">
@@ -705,24 +705,24 @@ function subagentStatus(status?: string): {
 } {
   if (!status) return { className: "" };
   if (status === "CORTEX_STEP_STATUS_DONE") {
-    return { label: "Done", className: "cmd-ok" };
+    return { label: "已完成", className: "cmd-ok" };
   }
   if (FAILED_SUBAGENT_STATUSES.has(status)) {
     const labels: Record<string, string> = {
-      CORTEX_STEP_STATUS_INVALID: "Invalid",
-      CORTEX_STEP_STATUS_CANCELED: "Canceled",
-      CORTEX_STEP_STATUS_ERROR: "Failed",
-      CORTEX_STEP_STATUS_INTERRUPTED: "Interrupted",
+      CORTEX_STEP_STATUS_INVALID: "无效",
+      CORTEX_STEP_STATUS_CANCELED: "已取消",
+      CORTEX_STEP_STATUS_ERROR: "失败",
+      CORTEX_STEP_STATUS_INTERRUPTED: "已中断",
     };
     return { label: labels[status], className: "cmd-fail" };
   }
   if (ACTIVE_SUBAGENT_STATUSES.has(status)) {
     const labels: Record<string, string> = {
-      CORTEX_STEP_STATUS_GENERATING: "Generating",
-      CORTEX_STEP_STATUS_QUEUED: "Queued",
-      CORTEX_STEP_STATUS_PENDING: "Pending",
-      CORTEX_STEP_STATUS_RUNNING: "Running",
-      CORTEX_STEP_STATUS_WAITING: "Waiting",
+      CORTEX_STEP_STATUS_GENERATING: "生成中",
+      CORTEX_STEP_STATUS_QUEUED: "排队中",
+      CORTEX_STEP_STATUS_PENDING: "等待中",
+      CORTEX_STEP_STATUS_RUNNING: "运行中",
+      CORTEX_STEP_STATUS_WAITING: "等待处理",
     };
     return { label: labels[status], className: "cmd-wait" };
   }
@@ -750,7 +750,7 @@ export function SubagentCard({ step, data }: SubagentCardProps) {
         type="button"
         className="step-card-header"
         onClick={() => hasDetails && setExpanded((value) => !value)}
-        title={hasDetails ? "Toggle subagent details" : undefined}
+        title={hasDetails ? "展开/收起子智能体详情" : undefined}
         aria-expanded={hasDetails ? expanded : undefined}
       >
         <span className="step-card-icon">

@@ -10,6 +10,11 @@ import {
 
 loadEnvFile();
 
+// Porta only talks to local loopback / LAN — never route local traffic through an HTTP proxy.
+for (const key of ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"]) {
+  delete process.env[key];
+}
+
 const logsDir = ensureLogsDir();
 const runners = [
   spawnLoggedProcess(

@@ -187,7 +187,7 @@ export function useChatActions({
       if (!activeId) return;
       try {
         const targetStep = Math.max(0, stepIndex - 1);
-        await api.revert(activeId, targetStep, DEFAULT_MODEL);
+        await api.revert(activeId, targetStep, DEFAULT_MODEL ?? undefined);
         refresh();
         setHardRefreshKey((k) => k + 1);
         // Draft text restoration is handled by the caller

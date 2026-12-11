@@ -74,7 +74,7 @@ function pendingApprovalNotifications(
       );
       notifications.push({
         key: `file:${identity}:${filePermissionRequest.absolutePathUri}`,
-        title: "Porta needs file access",
+        title: "Porta 需要文件访问权限",
         body: truncate(path, 120),
       });
       return;
@@ -86,8 +86,8 @@ function pendingApprovalNotifications(
       const target = permission.resource?.target ?? step.metadata?.toolCall?.name ?? "";
       notifications.push({
         key: `permission:${identity}:${action}:${target}`,
-        title: "Porta needs approval",
-        body: truncate(target || "Allow or deny tool access.", 120),
+        title: "Porta 需要你的审批",
+        body: truncate(target || "请允许或拒绝工具访问。", 120),
       });
       return;
     }
@@ -104,8 +104,8 @@ function pendingApprovalNotifications(
 
     notifications.push({
       key: `command:${identity}:${command}`,
-      title: "Porta needs approval",
-      body: command ? truncate(command, 120) : "Approve or reject a command.",
+      title: "Porta 需要命令审批",
+      body: command ? truncate(command, 120) : "请允许或拒绝此命令。",
     });
   });
 
@@ -170,12 +170,12 @@ export function useChatNotifications({
       if (enabled) {
         const latestReply = latestAssistantReplyPreview(steps);
         showBrowserNotification({
-          title: "Porta job finished",
+          title: "Porta 任务已完成",
           body:
             latestReply ??
             (conversationTitle
-              ? `${conversationTitle} is now idle.`
-              : "The current session is now idle."),
+              ? `「${conversationTitle}」已回复完成。`
+              : "当前对话已回复完成。"),
           tag: `porta:${cascadeId}:run-finished`,
         });
       }

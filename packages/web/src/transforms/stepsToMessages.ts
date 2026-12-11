@@ -18,11 +18,15 @@ function textFromItems(items?: { text?: string }[]): string {
 }
 
 /** Extract displayable messages from raw trajectory steps */
-export function stepsToMessages(steps: TrajectoryStep[]): ChatMessage[] {
+export function stepsToMessages(
+  steps: TrajectoryStep[],
+  baseOffset = 0,
+): ChatMessage[] {
   const messages: ChatMessage[] = [];
   const pendingInvokeToolCalls: ToolCallData[] = [];
 
   for (let i = 0; i < steps.length; i++) {
+    const absIndex = baseOffset + i;
     const step = steps[i];
     const type = step.type;
 
@@ -45,7 +49,7 @@ export function stepsToMessages(steps: TrajectoryStep[]): ChatMessage[] {
       messages.push({
         role: "system",
         content: "",
-        stepIndex: i,
+        stepIndex: absIndex,
         type: "CORTEX_STEP_TYPE_FILE_PERMISSION",
         step,
       });
@@ -61,7 +65,7 @@ export function stepsToMessages(steps: TrajectoryStep[]): ChatMessage[] {
       messages.push({
         role: "system",
         content: "",
-        stepIndex: i,
+        stepIndex: absIndex,
         type: "CORTEX_STEP_TYPE_PERMISSION",
         step,
       });
@@ -77,7 +81,7 @@ export function stepsToMessages(steps: TrajectoryStep[]): ChatMessage[] {
       messages.push({
         role: "system",
         content: "",
-        stepIndex: i,
+        stepIndex: absIndex,
         type: "CORTEX_STEP_TYPE_ASK_QUESTION",
         step,
       });
@@ -101,7 +105,7 @@ export function stepsToMessages(steps: TrajectoryStep[]): ChatMessage[] {
       messages.push({
         role: "system",
         content: "",
-        stepIndex: i,
+        stepIndex: absIndex,
         type: "CORTEX_STEP_TYPE_SUBAGENT",
         step,
         subagent,
@@ -116,7 +120,7 @@ export function stepsToMessages(steps: TrajectoryStep[]): ChatMessage[] {
         messages.push({
           role: "user",
           content: text,
-          stepIndex: i,
+          stepIndex: absIndex,
           type,
           optimisticId: step.clientMessageId,
           media,
@@ -135,7 +139,7 @@ export function stepsToMessages(steps: TrajectoryStep[]): ChatMessage[] {
         messages.push({
           role: "assistant",
           content: text,
-          stepIndex: i,
+          stepIndex: absIndex,
           type,
           thinking: thinking || undefined,
           thinkingDuration: thinkingDuration || undefined,
@@ -151,7 +155,7 @@ export function stepsToMessages(steps: TrajectoryStep[]): ChatMessage[] {
         messages.push({
           role: "system",
           content: "",
-          stepIndex: i,
+          stepIndex: absIndex,
           type,
           step,
         });
@@ -160,7 +164,7 @@ export function stepsToMessages(steps: TrajectoryStep[]): ChatMessage[] {
       messages.push({
         role: "system",
         content: "",
-        stepIndex: i,
+        stepIndex: absIndex,
         type,
         step,
       });
@@ -189,7 +193,7 @@ export function stepsToMessages(steps: TrajectoryStep[]): ChatMessage[] {
         messages.push({
           role: "system",
           content: `⏹ Sending termination to command`,
-          stepIndex: i,
+          stepIndex: absIndex,
           type,
         });
       }
@@ -202,7 +206,7 @@ export function stepsToMessages(steps: TrajectoryStep[]): ChatMessage[] {
       messages.push({
         role: "system",
         content: `Searched \`${query}\` in **${pathLabel}** — ${results.length} result${results.length !== 1 ? "s" : ""}`,
-        stepIndex: i,
+        stepIndex: absIndex,
         type,
         icon: "search",
       });
@@ -215,7 +219,7 @@ export function stepsToMessages(steps: TrajectoryStep[]): ChatMessage[] {
       messages.push({
         role: "system",
         content: `Viewed **${name}**${range}`,
-        stepIndex: i,
+        stepIndex: absIndex,
         type,
         icon: "eye",
       });
@@ -231,7 +235,7 @@ export function stepsToMessages(steps: TrajectoryStep[]): ChatMessage[] {
       messages.push({
         role: "system",
         content: `Outlined **${name}**`,
-        stepIndex: i,
+        stepIndex: absIndex,
         type,
         icon: "list",
       });
@@ -246,7 +250,7 @@ export function stepsToMessages(steps: TrajectoryStep[]): ChatMessage[] {
       messages.push({
         role: "system",
         content: `Analyzed **${name}**${nodes.length ? ` → ${nodes.join(", ")}` : ""}`,
-        stepIndex: i,
+        stepIndex: absIndex,
         type,
         icon: "file-search",
       });
@@ -261,7 +265,7 @@ export function stepsToMessages(steps: TrajectoryStep[]): ChatMessage[] {
       messages.push({
         role: "system",
         content: `Listed **${name}/** — ${results.length} items`,
-        stepIndex: i,
+        stepIndex: absIndex,
         type,
         icon: "folder",
       });
@@ -272,7 +276,7 @@ export function stepsToMessages(steps: TrajectoryStep[]): ChatMessage[] {
       messages.push({
         role: "system",
         content: `Find \`${pattern}\` — ${results.length} result${results.length !== 1 ? "s" : ""}`,
-        stepIndex: i,
+        stepIndex: absIndex,
         type,
         icon: "search",
       });

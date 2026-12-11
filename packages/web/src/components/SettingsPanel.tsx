@@ -14,6 +14,7 @@ import { api } from "../api/client";
 import {
   getBrowserNotificationPermission,
   requestBrowserNotificationPermission,
+  showBrowserNotification,
   type BrowserNotificationPermission,
 } from "../utils/browserNotifications";
 import type { ClientSettings, TargetApp } from "../types";
@@ -143,12 +144,12 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
   const notificationsDisabled = notificationPermission === "unsupported";
   const notificationStatus =
     notificationPermission === "unsupported"
-      ? "Unsupported"
+      ? "不支持"
       : notificationPermission === "denied"
-        ? "Blocked"
+        ? "已屏蔽"
         : notificationsChecked
-          ? "On"
-          : "Off";
+          ? "已开启"
+          : "已关闭";
 
   return (
     <div className="settings-panel">
@@ -156,25 +157,25 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
         <button
           className="settings-back-btn"
           onClick={onBack}
-          title="Back to chat"
+          title="返回对话"
         >
           <IconChevronLeft size={18} />
         </button>
-        <h1 className="settings-title">Settings</h1>
+        <h1 className="settings-title">设置</h1>
         <span className={`settings-saved-badge ${savedFlash ? "visible" : ""}`}>
-          <IconCheck size={12} /> Saved
+          <IconCheck size={12} /> 已保存
         </span>
       </div>
 
       <div className="settings-body">
         {/* ── Target AI Engine ── */}
         <div className="settings-section">
-          <h2 className="settings-section-title">Target AI Engine</h2>
+          <h2 className="settings-section-title">目标 AI 引擎</h2>
           <div className="settings-row">
             <div className="settings-row-info">
-              <span className="settings-row-label">Language Server Target</span>
+              <span className="settings-row-label">Language Server 目标</span>
               <span className="settings-row-desc">
-                Choose whether to connect to Antigravity 2, Antigravity IDE, or both.
+                选择连接到 Antigravity 2、Antigravity IDE，或同时连接两者。
               </span>
             </div>
             <select
@@ -182,7 +183,7 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
               value={settings.targetApp ?? "all"}
               onChange={(e) => handleTargetAppChange(e.target.value)}
             >
-              <option value="all">🌐 All Engines</option>
+              <option value="all">🌐 全部引擎</option>
               <option value="antigravity">🚀 Antigravity 2</option>
               <option value="antigravity-ide">⚡ Antigravity IDE</option>
             </select>
@@ -190,13 +191,12 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
         </div>
         {/* ── Model ── */}
         <div className="settings-section">
-          <h2 className="settings-section-title">Model</h2>
+          <h2 className="settings-section-title">模型</h2>
           <div className="settings-row">
             <div className="settings-row-info">
-              <span className="settings-row-label">Default Model</span>
+              <span className="settings-row-label">默认模型</span>
               <span className="settings-row-desc">
-                The model used when you haven't explicitly selected one
-                per-message. Changes apply to new messages only.
+                发送消息未单独指定模型时默认使用此模型，仅对新消息生效。
               </span>
             </div>
             <select
@@ -204,15 +204,15 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
               value={settings.defaultModel ?? "__none__"}
               onChange={(e) => handleModelChange(e.target.value)}
             >
-              <option value="__none__">Server default</option>
+              <option value="__none__">服务端默认</option>
               {fetchError && (
-                <option disabled>⚠ Failed to load models</option>
+                <option disabled>⚠ 加载模型列表失败</option>
               )}
               {models.map((m) => (
                 <option key={m.modelOrAlias.model} value={m.modelOrAlias.model}>
                   {m.label}
-                  {m.supportsImages ? " [Vision]" : ""}
-                  {m.isRecommended ? " (Recommended)" : ""}
+                  {m.supportsImages ? " [识图]" : ""}
+                  {m.isRecommended ? " (推荐)" : ""}
                 </option>
               ))}
             </select>
@@ -221,13 +221,12 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
 
         {/* ── Planner ── */}
         <div className="settings-section">
-          <h2 className="settings-section-title">Planner</h2>
+          <h2 className="settings-section-title">规划模式</h2>
           <div className="settings-row">
             <div className="settings-row-info">
-              <span className="settings-row-label">Default Mode</span>
+              <span className="settings-row-label">默认模式</span>
               <span className="settings-row-desc">
-                Fast gives direct single-step responses. Plan uses a
-                multi-step structured approach for complex tasks.
+                “快速”模式直接单步回复；“规划”模式适合复杂任务的多步骤拆解执行。
               </span>
             </div>
             <select
@@ -235,23 +234,40 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
               value={settings.defaultPlannerType}
               onChange={(e) => handlePlannerChange(e.target.value)}
             >
-              <option value="conversational">Fast</option>
-              <option value="planning">Plan</option>
+              <option value="conversational">快速</option>
+              <option value="planning">规划</option>
             </select>
           </div>
         </div>
 
         {/* Notifications */}
         <div className="settings-section">
-          <h2 className="settings-section-title">Notifications</h2>
+          <h2 className="settings-section-title">通知</h2>
           <div className="settings-row">
             <div className="settings-row-info">
-              <span className="settings-row-label">Browser Notifications</span>
+              <span className="settings-row-label">浏览器通知</span>
               <span className="settings-row-desc">
-                Run completion and approval requests.
+                任务完成或需要审批时弹出提醒。
               </span>
             </div>
             <div className="settings-notification-control">
+              {notificationsChecked && (
+                <button
+                  type="button"
+                  className="settings-reset-btn"
+                  style={{ margin: 0, padding: "4px 10px", fontSize: 12, width: "auto" }}
+                  onClick={() => {
+                    showBrowserNotification({
+                      title: "Porta 测试通知",
+                      body: "如果你看到这条弹窗，说明手机通知通道已正常！",
+                      tag: `porta:test:${Date.now()}`,
+                      force: true,
+                    });
+                  }}
+                >
+                  测试通知
+                </button>
+              )}
               <span className="settings-permission-status">
                 {notificationStatus}
               </span>
@@ -263,7 +279,7 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
                   onChange={(e) => {
                     void handleNotificationsChange(e.target.checked);
                   }}
-                  aria-label="Browser Notifications"
+                  aria-label="浏览器通知"
                 />
                 <span className="settings-switch-track" />
               </label>
@@ -273,7 +289,7 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
 
         {/* ── Reset ── */}
         <button className="settings-reset-btn" onClick={handleReset}>
-          Reset all settings to defaults
+          恢复默认设置
         </button>
       </div>
     </div>
