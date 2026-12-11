@@ -24,6 +24,14 @@ import {
 import { getAllowedOrigins, resolveCorsOrigin } from "./origins.js";
 import { setupWebSocket } from "./ws.js";
 import { stopStandaloneCore } from "./core-manager.js";
+import {
+  getNotifierConfig,
+  isMobileTailscaleOnline,
+  isPushNotifierEnabled,
+  sendPushNotification,
+  startPushNotifier,
+  stopPushNotifier,
+} from "./notifier.js";
 
 const PORT = parseInt(process.env.PORTA_PORT ?? "3170", 10);
 const HOST = resolveProxyHost();
@@ -63,6 +71,51 @@ app.get("/api/health", async (c) => {
   });
 });
 
+// ── Server-side push notifications ──
+
+app.get("/api/notify/status", async (c) => {
+  const cfg = getNotifierConfig();
+  const mobileOnline = cfg.onlyWhenMobileOnline
+    ? await isMobileTailscaleOnline()
+    : null;
+  return c.json({
+    enabled: isPushNotifierEnabled(),
+    webhookConfigured: Boolean(cfg.webhookUrl),
+    onlyWhenMobileOnline: cfg.onlyWhenMobileOnline,
+    mobileOnline,
+    portaUrl: cfg.portaUrl || null,
+  });
+});
+
+app.post("/api/notify/test", async (c) => {
+  if (!isPushNotifierEnabled()) {
+    return c.json(
+      {
+        ok: false,
+        error: "未配置推送通道，请在 .env 中设置 PORTA_NOTIFY_WEBHOOK_URL 后重启服务。",
+      },
+      400,
+    );
+  }
+  const cfg = getNotifierConfig();
+  const mobileOnline = cfg.onlyWhenMobileOnline
+    ? await isMobileTailscaleOnline()
+    : null;
+  const result = await sendPushNotification(
+    {
+      event: "test",
+      title: "🔔 [Porta] 推送测试成功",
+      content: [
+        "**状态**：电脑端 Porta 推送通道工作正常，手机息屏与手表均可实时收到提醒！",
+        `**时间**：${new Date().toLocaleTimeString("zh-CN", { hour12: false })}`,
+        ...(cfg.portaUrl ? ["", `[点击打开 Porta](${cfg.portaUrl})`] : []),
+      ].join("\n\n"),
+    },
+    { bypassMobileCheck: true },
+  );
+  return c.json({ ok: result.sent, mobileOnline, ...result }, result.sent ? 200 : 502);
+});
+
 // ── Routes ──
 
 registerConversationRoutes(app);
@@ -97,14 +150,17 @@ void discovery
 
 server.listen(PORT, HOST, () => {
   console.log(`✅ Porta proxy listening on ${listenAddress}`);
+  startPushNotifier();
 });
 
 process.on("SIGTERM", () => {
+  stopPushNotifier();
   stopStandaloneCore();
   process.exit(0);
 });
 
 process.on("SIGINT", () => {
+  stopPushNotifier();
   stopStandaloneCore();
   process.exit(0);
 });

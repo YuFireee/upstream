@@ -21,6 +21,7 @@
 - **切后台残留运行态修复 & 通知增强**：
   - 修复手机切后台漏收 `IDLE` 信号、切回前台后底部残留 `...` 跳动的问题（[useStepsStream.ts](packages/web/src/hooks/useStepsStream.ts)）。
   - 完善浏览器/PWA 通知设置、权限引导与测试通知按钮（[browserNotifications.ts](packages/web/src/utils/browserNotifications.ts)、[useChatNotifications.ts](packages/web/src/hooks/useChatNotifications.ts)、[SettingsPanel.tsx](packages/web/src/components/SettingsPanel.tsx)）。
+  - 新增**服务端息屏必达推送模块**（[notifier.ts](packages/proxy/src/notifier.ts)）：由电脑端 `@porta/proxy` 独立监测任务完成、出错与等待审批/提问事件，支持直连**钉钉 / 飞书 / 通用 Webhook**，手机息屏与智能手表均可实时震动提醒；支持 `PORTA_NOTIFY_ONLY_WHEN_MOBILE_ONLINE=1`（仅在手机连接 Tailscale 时推送，电脑前办公免打扰），且仅推标题与状态摘要、不外传代码和聊天正文。
 
 ### 3. 全界面中文汉化与移动端体验
 - 完整汉化聊天界面、侧边栏、设置页、模型/工作区/应用选择器、命令与文件权限审批卡片、实时思考与计划面板及通知提示。
