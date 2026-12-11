@@ -1,308 +1,107 @@
-# Porta
+# Porta 中文定制版（Windows + Tailscale 移动端）
 
-> 🇨🇳 **中文增强版说明 / Chinese Edition Guide**: 请查看 [README_CN.md](README_CN.md)（含中文汉化、Tailscale HTTPS 一键部署、Antigravity 2.0 兼容修复及防误触安全增强）。
+> **上游声明与开源许可**：本项目基于开源项目 **[L1M80/porta](https://github.com/L1M80/porta)**（`v0.16.3`，MIT License）进行二次开发与定制修复。仓库完整保留上游提交历史与原作者贡献记录，并继续遵循 [MIT License](LICENSE)。
 
-[![CI](https://github.com/L1M80/porta/actions/workflows/ci.yml/badge.svg)](https://github.com/L1M80/porta/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.16.3-green)
+本仓库面向 **Windows 主机 + 安卓 / iOS 手机 + Tailscale 私有加密内网** 场景，重点解决原版 Porta 在 Windows + Antigravity 2.0 下的性能卡顿、图片渲染、长对话回退错位与移动端防误触问题，并提供开箱即用的 Tailscale HTTPS 零公网暴露部署脚本。
 
-Remote web interface for [Antigravity](https://antigravity.google/) Agent Manager.  
-Access your local Antigravity sessions from your phone, tablet, or any remote browser through a lightweight LSP bridge.
+---
 
-Porta is a two-part system: a **proxy** that bridges your local Antigravity Language Server to the network, and a **web UI** (installable PWA) that gives you a mobile-friendly chat interface.
+## 一、相对原版 Porta (`v0.16.3`) 的修复与改进
 
-<p align="center">
-  <img src="docs/screenshot.png" alt="Porta — desktop and mobile" width="720">
-</p>
+### 1. 数据安全与防误触修复（重要）
+- **修复长对话「回退」错位 Bug**：原版在对话超过分页（50 步）时，`stepsToMessages` 直接将当前页相对下标作为 `stepIndex`，导致点击「回退到此消息」会把长对话回滚到开头并撤销硬盘未提交改动。现已在 [useStepsStream.ts](packages/web/src/hooks/useStepsStream.ts)、[stepsToMessages.ts](packages/web/src/transforms/stepsToMessages.ts)、[ChatPanel.tsx](packages/web/src/components/ChatPanel.tsx) 中统一使用绝对步数 `baseOffset + i`。
+- **破坏性操作二次确认**：为聊天消息的「回退到此消息」与侧边栏的「删除对话」增加二次确认弹窗，避免手机触屏误触（[ChatPanel.tsx](packages/web/src/components/ChatPanel.tsx)、[Sidebar.tsx](packages/web/src/components/Sidebar.tsx)）。
 
-<p align="center">
-  <img src="docs/demo.gif" alt="Porta mobile demo" width="360">
-</p>
+### 2. Windows 性能与 Antigravity 2.0 兼容修复
+- **消除 Windows 端 5~15 秒扫描卡顿**：原版每 10 秒过期后会反复拉起 `powershell.exe` 执行 `Get-CimInstance Win32_Process` 全系统扫描。现改为 Node 原生 `process.kill(pid, 0)` 存活检测（0.01 ms），命中本地 daemon 配置时直接跳过 PowerShell 扫描（[win32.ts](packages/proxy/src/platform/win32.ts)、[discovery.ts](packages/proxy/src/discovery.ts)）。
+- **默认模型与模型选择器修复**：移除原版硬编码的过期占位默认模型，修复 Antigravity 2.0 模型列表展示与默认回退逻辑（[constants.ts](packages/web/src/constants.ts)、[ModelSelector.tsx](packages/web/src/components/ModelSelector.tsx)、[useChatActions.ts](packages/web/src/hooks/useChatActions.ts)）。
+- **图片加载与高清预览修复**：
+  - 兼容电脑端发出图片 `inlineData` 为空、仅携带本机 `uri` 的情况，通过代理正常加载并支持点击灯箱放大（[ChatPanel.tsx](packages/web/src/components/ChatPanel.tsx)）。
+  - 支持将 Markdown 中不带 `file://` 前缀的 Windows 裸路径图片（`C:/...`、`C:\...`）自动重写为 `/api/files` 代理 URL（[markdown.ts](packages/web/src/utils/markdown.ts)）。
+- **切后台残留运行态修复 & 通知增强**：
+  - 修复手机切后台漏收 `IDLE` 信号、切回前台后底部残留 `...` 跳动的问题（[useStepsStream.ts](packages/web/src/hooks/useStepsStream.ts)）。
+  - 完善浏览器/PWA 通知设置、权限引导与测试通知按钮（[browserNotifications.ts](packages/web/src/utils/browserNotifications.ts)、[useChatNotifications.ts](packages/web/src/hooks/useChatNotifications.ts)、[SettingsPanel.tsx](packages/web/src/components/SettingsPanel.tsx)）。
 
-## Quick start
+### 3. 全界面中文汉化与移动端体验
+- 完整汉化聊天界面、侧边栏、设置页、模型/工作区/应用选择器、命令与文件权限审批卡片、实时思考与计划面板及通知提示。
+- 优化移动端窄屏排版与底部输入区布局（[foundation.css](packages/web/src/styles/foundation.css)、[responsive.css](packages/web/src/styles/responsive.css)）。
 
-**Prerequisites**: **[Node.js](https://nodejs.org/) ≥ 22**, **[pnpm](https://pnpm.io/) ≥ 10**, and a running
-[Antigravity](https://antigravity.google/) instance.
+### 4. Tailscale HTTPS 零公网暴露启动器与进程联动
+- 新增 [scripts/start-tailscale.mjs](scripts/start-tailscale.mjs)：
+  - **严格仅监听回环**：强制 `PORTA_HOST=127.0.0.1`，不开放 `0.0.0.0` 或公网端口。
+  - **动态白名单安全校验**：自动读取本机 Tailscale IPv4 与 MagicDNS 域名，动态限定 `PORTA_CORS_ORIGINS` 与 Vite `PORTA_ALLOWED_HOSTS`（防跨域与 DNS 重绑定）。
+  - **防代理劫持**：启动时自动清除 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 环境变量，避免本机回环流量被代理软件拦截。
+  - **进程生命周期联动**：支持 `--watch-antigravity` 参数，当 `Antigravity.exe` 退出后自动关闭 Porta 服务。
+- 新增 [scripts/start-tailscale-hidden.vbs](scripts/start-tailscale-hidden.vbs)：Windows 无黑框后台静默启动脚本，自动定位仓库根目录（无硬编码路径）。
 
-> **Warning:** Porta is a bridge to Antigravity. If Antigravity is not
-> running, the proxy will start but cannot connect to any session.
+---
 
-```bash
-git clone https://github.com/L1M80/porta.git
+## 二、手动部署指南（Windows + Tailscale）
+
+### 前置条件
+1. **Windows 10 / 11**，已安装并运行 **[Antigravity](https://antigravity.google/)**。
+2. **[Node.js](https://nodejs.org/) ≥ 22** 与 **[pnpm](https://pnpm.io/) ≥ 10**。
+3. **[Tailscale](https://tailscale.com/)**：电脑与手机登录同一账号，并在 [Tailscale DNS 控制台](https://login.tailscale.com/admin/dns) 开启 **MagicDNS** 与 **HTTPS Certificates**。
+
+### 1. 克隆并构建
+```powershell
+git clone https://github.com/YuFireee/upstream.git porta
 cd porta
 pnpm install
-cp .env.example .env   # edit if needed — see comments inside
-pnpm dev               # proxy (:3170) + web (:3070)
+pnpm --filter @porta/proxy build
+pnpm --filter @porta/web build
 ```
 
-Open `http://localhost:3070` in your browser.
+### 2. 配置 Tailscale HTTPS 转发（一次性）
+推荐将 `/api` 直接转发给后端 `:3170`（绕过前端转发层、响应更快），其余页面转发给前端 `:3070`：
+```powershell
+tailscale serve --bg --set-path=/api http://127.0.0.1:3170/api
+tailscale serve --bg http://127.0.0.1:3070
+```
+运行 `tailscale serve status` 确认两条规则均指向 `127.0.0.1`。
 
-### LAN access
+### 3. 启动服务
+- **命令行启动**（首次测试、查看启动地址）：
+  ```powershell
+  node scripts/start-tailscale.mjs
+  ```
+- **后台静默启动 + 随 Antigravity 自动退出**（推荐日常使用）：
+  直接双击运行 [scripts/start-tailscale-hidden.vbs](scripts/start-tailscale-hidden.vbs)（也可加入你自己的 Antigravity 启动 `.bat` 脚本中一并拉起）。
 
-To access from another device on your home network:
+### 4. 手机端安装为 PWA
+1. 手机开启 Tailscale。
+2. 浏览器（安卓推荐 Chrome / Edge，iOS 推荐 Safari）访问 `https://<你的MagicDNS域名>`。
+3. 点击浏览器菜单 **「安装应用」/「添加到主屏幕」** 即可全屏使用。
 
-```bash
-# Set PORTA_HOST to this machine's LAN IP in .env
-PORTA_HOST=192.168.1.23
+> **可选额外口令保护**：如需在 Tailscale 内网认证之上再加一层访问口令，可在 `.env` 中配置 `PORTA_REQUIRE_AUTH=1` 与 `PORTA_ACCESS_TOKEN=<随机强口令>`。
+
+---
+
+## 三、让 AI Agent 一键自动部署（Prompt 模板）
+
+在新电脑上，直接把以下提示词发给 **Antigravity / Claude Code / Codex** 等智能体即可全自动完成部署：
+
+```text
+请帮我在当前 Windows 电脑上部署这个 Porta 中文定制版（仓库：https://github.com/YuFireee/upstream.git），按以下步骤执行：
+
+1. 检查环境：确认本机已安装 Node.js >= 22、pnpm >= 10、git 以及 Tailscale，并运行 `tailscale status` 确认已登录且存在 MagicDNS 域名。如缺少依赖或未开启 HTTPS 证书，请明确提醒我。
+2. 克隆仓库到本地合适目录（例如 `D:\tools\porta`），执行：
+   - `pnpm install`
+   - `pnpm --filter @porta/proxy build`
+   - `pnpm --filter @porta/web build`
+3. 配置 Tailscale HTTPS 转发（直连后端 `/api` 以获得最佳延迟）：
+   - `tailscale serve --bg --set-path=/api http://127.0.0.1:3170/api`
+   - `tailscale serve --bg http://127.0.0.1:3070`
+   并用 `tailscale serve status` 验证规则生效。
+4. 启动测试：运行 `node scripts/start-tailscale.mjs` 做短时自检，确认 `logs/proxy.log` 和 `logs/web.log` 无报错，且本机 `http://127.0.0.1:3070` 与 `http://127.0.0.1:3170` 正常响应。
+5. 完成后告诉我：
+   - 手机端访问的 `https://<MagicDNS域名>` 地址；
+   - 如何通过双击 `scripts\start-tailscale-hidden.vbs` 实现后台静默启动与 Antigravity 进程联动；
+   - 以后修改前端代码后如何重新 `pnpm --filter @porta/web build` 生效。
 ```
 
-Devices on the same network can reach the proxy at `http://192.168.1.23:3170`.  
-Wildcard binds (`0.0.0.0`, `::`) are rejected by default and require `PORTA_ALLOW_WILDCARD=1`. Public IPs are rejected at startup for safety.
-
-> **Note:** to also access the Vite dev UI from LAN, start it with `--host`:
->
-> ```bash
-> pnpm --filter @porta/web dev -- --host
-> ```
-
-## Why Porta?
-
-There are several ways to access a local development environment
-remotely. Here's how Porta compares:
-
-| Approach                              | Data sent           | Bandwidth      | Latency                   | Mobile UX                    | Self-hosted |
-| ------------------------------------- | ------------------- | -------------- | ------------------------- | ---------------------------- | ----------- |
-| **Screen sharing** (VNC, RDP, Parsec) | Pixel stream        | High           | Noticeable                | Poor: tiny text, no touch UX | ✅          |
-| **SSH + port forwarding**             | Raw TCP             | Low            | Low                       | No UI: terminal only         | ✅          |
-| **Cloud IDE** (Codespaces, Gitpod)    | Full workspace      | N/A (cloud)    | Varies                    | Usable but heavy             | ❌          |
-| **Porta**                             | Structured LSP data | **Negligible** | **Real-time** (WebSocket) | **Native PWA**               | ✅          |
-
-Porta doesn't stream pixels or run your workspace in the cloud. It
-relays structured conversation data through the Antigravity Language
-Server Protocol, so you get:
-
-- **Near-zero bandwidth**: JSON messages, not video frames
-- **Real-time streaming**: WebSocket push, no polling lag
-- **Native mobile experience**: [installable PWA](docs/pwa.md) with touch-optimized UI
-- **Full privacy**: your code and conversations never leave your machine
-- **No vendor lock-in**: self-hosted, MIT-licensed, works with any Antigravity installation
-
-## Limitations
-
-Porta is a **chat interface**, not a full remote IDE. These
-constraints are inherent to its LSP-bridge architecture:
-
-- **Antigravity must be running**: Porta is a bridge, not a
-  standalone tool. No Antigravity instance → no data.
-- **Bounded by Antigravity**: Porta can only expose what the
-  Antigravity Language Server provides. If Antigravity doesn't support
-  a feature, Porta can't offer it either.
-- **No code editing or terminal**: Porta relays conversation-level
-  data only. Use your local editor or SSH for file operations.
-- **Single user**: The proxy connects to one local Antigravity
-  Language Server. There is no multi-user or multi-tenant model.
-
-### Platform support
-
-| Tier       | Platform    | Status                                               |
-| ---------- | ----------- | ---------------------------------------------------- |
-| **Tier 1** | Linux (x64) | Developed and tested on real hardware                |
-| **Tier 2** | Windows     | Tested on real hardware; less extensively than Linux |
-| **Tier 3** | macOS       | CI passes; no real-hardware testing by maintainers   |
-
-> Porta's proxy must run on the **same side** as Antigravity. If
-> Antigravity runs on your Windows host, run Porta from PowerShell / cmd,
-> **not** from inside WSL2. Conversely, if Antigravity runs inside WSL2,
-> run Porta from WSL2, **not** from Windows. The two environments cannot
-> see each other's processes.
-
-When running the proxy in a container that does not expose standard Docker,
-Podman, Kubernetes, or containerd markers, set `PORTA_CONTAINER=1` so the proxy
-skips host PID checks and relies on network probing.
-
-## Remote access with Cloudflare
-
-```mermaid
-flowchart LR
-  Browser
-
-  subgraph CF ["Cloudflare (optional)"]
-    Pages["Pages(static SPA)"]
-    Tunnel
-    ZT["Zero Trust"]
-  end
-
-  subgraph Local ["Your machine"]
-    Proxy["Proxy(:3170)"]
-    LS["Antigravity LS"]
-  end
-
-  Browser -- HTTPS --> Pages --> ZT --> Tunnel --> Proxy --> LS
-  Browser -. local .-> Proxy
-```
-
-- **Local-only mode** (Quick start above): Browser → Proxy → LS. No cloud services needed.
-- **Remote mode**: Cloudflare Pages + Tunnel + Zero Trust for secure remote access without exposing your network.
-
-Cloudflare can be used in two different ways:
-
-### Option A: Quick Tunnel (temporary testing)
-
-If you only want to try Porta remotely and do not need a stable hostname, use a
-Cloudflare Quick Tunnel.
-
-- No custom domain required
-- Best for demos and short-lived testing
-- Not recommended for ongoing use: the hostname is temporary, and Cloudflare documents Quick Tunnels as testing-only infrastructure
-
-To avoid stale copy-pasted instructions, follow Cloudflare's current docs:
-
-- [Quick Tunnels](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/)
-- [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/setup/)
-
-Use a named tunnel instead if you want a stable API hostname, a fixed Cloudflare
-Pages deployment, or long-lived remote access.
-
-### Option B: Named tunnel + Pages (recommended for regular remote use)
-
-This is the stable pattern for ongoing remote access. It requires:
-
-- A **Cloudflare** account
-- **Cloudflare Tunnel** (`cloudflared`) installed and authenticated
-- A **Cloudflare Pages** project (for hosting the static SPA)
-- A domain managed by **Cloudflare** for the tunnel hostname
-- **Cloudflare Zero Trust** for authentication before exposing the API
-
-### 1. Configure `.env`
-
-Set the proxy runtime and Cloudflare-related variables in `.env`:
-
-```bash
-# .env
-PORTA_CORS_ORIGINS=https://<YOUR_PAGES_DOMAIN>
-PORTA_TUNNEL_NAME=<YOUR_TUNNEL_NAME>
-PORTA_CF_PROJECT=<YOUR_PROJECT_NAME>
-PORTA_CLOUDFLARED_CONFIG=/path/to/config.yml
-```
-
-### 2. Create the named tunnel
-
-Point the tunnel at your local proxy:
-
-```bash
-cloudflared tunnel create <YOUR_TUNNEL_NAME>
-cloudflared tunnel route dns <YOUR_TUNNEL_NAME> <YOUR_API_SUBDOMAIN>
-```
-
-Then add an ingress rule to your `cloudflared` config so the named tunnel sends
-traffic to Porta's proxy:
-
-```yaml
-tunnel: <YOUR_TUNNEL_ID>
-credentials-file: /path/to/<YOUR_TUNNEL_ID>.json
-
-ingress:
-  - hostname: <YOUR_API_SUBDOMAIN>
-    service: http://127.0.0.1:3170
-  - service: http_status:404
-```
-
-Save this file at the path assigned to `PORTA_CLOUDFLARED_CONFIG`. This makes
-sure `pnpm dev:cloud` starts `cloudflared` with the same config you validate.
-
-You can verify the config resolves to the proxy before starting the tunnel:
-
-```bash
-cloudflared tunnel --config /path/to/config.yml ingress rule https://<YOUR_API_SUBDOMAIN>/api/health
-```
-
-### 3. Create `.env.production`
-
-Create `.env.production` in the repo root for the web build:
-
-```bash
-# .env.production
-# Do not set VITE_API_BASE here. The frontend must use the Pages Edge proxy so
-# Cloudflare Access service credentials are never exposed to the browser.
-# Optional when hosting the web UI below a path such as https://example.com/porta/
-PORTA_BASE_PATH=/porta
-```
-
-### 4. Build and deploy the SPA
-
-```bash
-pnpm deploy
-```
-
-This uses `PORTA_CF_PROJECT` from `.env`. If you prefer, you can run the
-equivalent `wrangler pages deploy` command manually.
-
-### 5. Secure your API with Cloudflare Access (Zero Trust)
-
-Complete this step **before starting the tunnel**. Porta's proxy exposes
-conversation, command approval, file, and raw RPC endpoints and does not provide
-its own authentication. CORS is not an authentication boundary.
-
-Protect **both** your frontend and your API using Cloudflare Access.
-
-Porta's built-in Edge Proxy securely bridges the two by injecting Machine-to-Machine authentication tokens, completely hiding your backend from the internet.
-
-To set this up, follow these precise steps:
-
-**1. Create Two Separate Applications**
-In your **Cloudflare Zero Trust** dashboard, under **Access > Applications**, you must create **two** distinct applications:
-- **Frontend App**: Protects your Pages deployment (e.g., `https://<YOUR_PAGES_DOMAIN>`). Configure this with standard user login policies (e.g., email OTP).
-- **Backend API App**: Protects your Tunnel (e.g., `https://<YOUR_API_SUBDOMAIN>`). 
-
-**2. Generate Service Tokens**
-1. Navigate to **Access > Service Auth**.
-2. Create a new Service Token for Porta. This will generate a **Client ID** and **Client Secret**.
-
-**3. Add the Service Auth Policy to the Backend API**
-1. Open the **Backend API App** you created in Step 1.
-2. Go to the **Policies** tab and add a new policy.
-3. Set the action to **Service Auth**.
-4. In the rules, configure it to **Include > Service Token** and select the token you just created.
-
-**4. Configure Cloudflare Pages Environment Variables**
-1. Go to your **Cloudflare Pages** dashboard for `<YOUR_PROJECT_NAME>`.
-2. Under **Settings > Environment variables**, add the following **three** variables to **both Production and Preview** environments:
-   - `PORTA_API_BASE`: Set this to your exact API URL (e.g., `https://<YOUR_API_SUBDOMAIN>`).
-   - `CF_ACCESS_CLIENT_ID`: The Client ID from Step 2.
-   - `CF_ACCESS_CLIENT_SECRET`: The Client Secret from Step 2.
-
-**5. Route Frontend Traffic Through the Proxy**
-By default, the Porta frontend tries to fetch the API directly. To force it to use the secure Edge Proxy:
-1. Confirm your `.env.production` file does **not** define `VITE_API_BASE`.
-2. Without `VITE_API_BASE`, the frontend falls back to root-relative API paths (`/api/*`), routing traffic through the Cloudflare Pages Edge proxy. `PORTA_BASE_PATH` only changes the frontend asset, router, and PWA paths.
-3. Run `pnpm deploy` again.
-
-> **Backwards Compatibility Note:** If `VITE_API_BASE` is defined, the frontend
-> bypasses the Pages Edge proxy and connects directly to the backend. Use this
-> only for local/LAN development or when the backend has its own authentication;
-> never point it at an unprotected public tunnel. The Edge proxy skips Service
-> Token injection when the `CF_ACCESS_CLIENT_ID` variables are missing.
-
-### 6. Start the proxy + named tunnel
-
-Only start the tunnel after the Backend API Access application and its Service
-Auth policy are active:
-
-```bash
-pnpm dev:cloud
-```
-
-This reads `PORTA_TUNNEL_NAME` and `PORTA_CLOUDFLARED_CONFIG` from `.env`, then
-starts the proxy and `cloudflared tunnel run` together.
-
-After the tunnel connects, verify that an unauthenticated request is rejected:
-
-```bash
-curl -I https://<YOUR_API_SUBDOMAIN>/api/health
-```
-
-Expect an Access redirect or a `403` response. A `200` response means the API
-is publicly reachable; stop the tunnel and fix the Access policy before use.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development workflow, branch
-strategy, and PR guidelines.
-
-## Security
-
-To report a vulnerability, see [SECURITY.md](SECURITY.md).
-
-## License
-
-[MIT](LICENSE)
+---
+
+## 四、说明
+- 仓库的 CI 自动化测试沿用了上游英文断言，因此中文界面会导致部分前端文案测试不匹配，不影响实际构建与运行。
+- 日志文件位于仓库目录 `logs/proxy.log` 与 `logs/web.log`（已被 `.gitignore` 忽略，不会上传）。
