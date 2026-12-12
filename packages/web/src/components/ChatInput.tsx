@@ -3,14 +3,17 @@ import { ModelSelector } from "./ModelSelector";
 import { IconPaperclip } from "./Icons";
 import type { MediaAttachment } from "../types";
 import { prepareAttachments } from "../utils/imageAttachments";
+import { api } from "../api/client";
 import { DEFAULT_MODEL } from "../constants";
-const ALLOWED_TYPES = [
+
+const IMAGE_TYPES = [
   "image/png",
   "image/jpeg",
   "image/gif",
   "image/svg+xml",
   "image/webp",
 ];
+const MAX_FILE_BYTES = 50 * 1024 * 1024; // 50 MB
 
 export type PlannerType = "conversational" | "planning";
 
@@ -30,11 +33,15 @@ interface Props {
   defaultModel?: string | null;
   /** Default planner type from client settings. */
   defaultPlannerType?: PlannerType;
+  /** Current workspace URI for saving uploaded non-image files. */
+  workspaceUri?: string;
 }
 
 interface AttachmentPreview {
+  id: string;
   file: File;
-  dataUrl: string;
+  isImage: boolean;
+  dataUrl?: string;
 }
 
 const PLANNER_OPTIONS: { value: PlannerType; label: string; desc: string }[] = [
@@ -110,6 +117,7 @@ export function ChatInput({
   onDraftChange,
   defaultModel,
   defaultPlannerType,
+  workspaceUri,
 }: Props) {
   const effectiveDefault = defaultModel ?? DEFAULT_MODEL;
   const [model, setModel] = useState<string | null>(effectiveDefault);
@@ -151,14 +159,16 @@ export function ChatInput({
     (files: FileList | File[]) => {
       const fileArray = Array.from(files);
       for (const file of fileArray) {
-        if (!ALLOWED_TYPES.includes(file.type)) {
-          showFileError(`不支持的文件类型：${file.type || "未知"}`);
+        if (file.size > MAX_FILE_BYTES) {
+          showFileError(`文件过大（最大支持 50 MB）：${file.name}`);
           continue;
         }
-        const dataUrl = URL.createObjectURL(file);
+        const isImage = IMAGE_TYPES.includes(file.type);
+        const dataUrl = isImage ? URL.createObjectURL(file) : undefined;
+        const id = `${file.name}-${file.size}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
         setAttachments((prev) => {
           if (prev.length >= 5) return prev; // max 5 attachments
-          return [...prev, { file, dataUrl }];
+          return [...prev, { id, file, isImage, dataUrl }];
         });
       }
     },
@@ -167,7 +177,8 @@ export function ChatInput({
 
   const removeAttachment = useCallback((index: number) => {
     setAttachments((prev) => {
-      URL.revokeObjectURL(prev[index].dataUrl);
+      const target = prev[index];
+      if (target?.dataUrl) URL.revokeObjectURL(target.dataUrl);
       return prev.filter((_, i) => i !== index);
     });
   }, []);
@@ -181,19 +192,34 @@ export function ChatInput({
     setIsPreparingAttachments(true);
 
     try {
+      const imageAttachments = attachments.filter((a) => a.isImage);
+      const otherAttachments = attachments.filter((a) => !a.isImage);
+
       let media: MediaAttachment[] | undefined;
-      if (attachments.length > 0) {
-        const prepared = await prepareAttachments(attachments.map((a) => a.file));
+      if (imageAttachments.length > 0) {
+        const prepared = await prepareAttachments(
+          imageAttachments.map((a) => a.file),
+        );
         media = prepared.map((attachment) => ({
           mimeType: attachment.mimeType,
           inlineData: attachment.inlineData,
         }));
       }
 
-      onSend(trimmed || " ", model, media, plannerType);
+      let finalText = trimmed;
+      if (otherAttachments.length > 0) {
+        const uploaded = await Promise.all(
+          otherAttachments.map((a) => api.uploadFile(a.file, workspaceUri)),
+        );
+        const fileLines = uploaded.map((u) => `- ${u.name}: ${u.path}`);
+        const block = `[已上传文件]\n${fileLines.join("\n")}`;
+        finalText = finalText ? `${finalText}\n\n${block}` : block;
+      }
+
+      onSend(finalText || " ", model, media, plannerType);
       onDraftChange("");
       attachments.forEach((attachment) => {
-        URL.revokeObjectURL(attachment.dataUrl);
+        if (attachment.dataUrl) URL.revokeObjectURL(attachment.dataUrl);
       });
       setAttachments([]);
       if (textareaRef.current) {
@@ -214,6 +240,7 @@ export function ChatInput({
     onSend,
     model,
     plannerType,
+    workspaceUri,
     onDraftChange,
     showFileError,
   ]);
@@ -303,17 +330,51 @@ export function ChatInput({
       {/* Attachment previews (top) */}
       {attachments.length > 0 && (
         <div className="attachment-previews">
-          {attachments.map((a, i) => (
-            <div key={a.dataUrl} className="attachment-thumb">
-              <img src={a.dataUrl} alt="attachment" />
-              <button
-                className="attachment-remove"
-                onClick={() => removeAttachment(i)}
+          {attachments.map((a, i) =>
+            a.isImage && a.dataUrl ? (
+              <div key={a.id} className="attachment-thumb">
+                <img src={a.dataUrl} alt="attachment" />
+                <button
+                  className="attachment-remove"
+                  onClick={() => removeAttachment(i)}
+                >
+                  ×
+                </button>
+              </div>
+            ) : (
+              <div
+                key={a.id}
+                className="attachment-thumb"
+                style={{
+                  width: "auto",
+                  maxWidth: 180,
+                  height: 36,
+                  padding: "0 26px 0 10px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  fontSize: 12,
+                }}
+                title={a.file.name}
               >
-                ×
-              </button>
-            </div>
-          ))}
+                <span
+                  style={{
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  📄 {a.file.name}
+                </span>
+                <button
+                  className="attachment-remove"
+                  onClick={() => removeAttachment(i)}
+                >
+                  ×
+                </button>
+              </div>
+            ),
+          )}
         </div>
       )}
 
@@ -353,7 +414,7 @@ export function ChatInput({
             <button
               className="chat-action-icon-btn"
               onClick={() => fileInputRef.current?.click()}
-              title="添加图片"
+              title="添加图片或文件"
               disabled={inputDisabled}
             >
               <IconPaperclip size={18} />
@@ -361,7 +422,6 @@ export function ChatInput({
             <input
               ref={fileInputRef}
               type="file"
-              accept={ALLOWED_TYPES.join(",")}
               multiple
               tabIndex={-1}
               aria-hidden="true"
@@ -399,7 +459,7 @@ export function ChatInput({
               disabled={
                 (!draft.trim() && attachments.length === 0) || inputDisabled
               }
-              title={isPreparingAttachments ? "正在处理图片..." : "发送 (Enter)"}
+              title={isPreparingAttachments ? "正在上传附件..." : "发送 (Enter)"}
             >
               ↑
             </button>

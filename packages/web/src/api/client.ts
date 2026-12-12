@@ -98,6 +98,30 @@ export const api = {
       }),
     }),
 
+  uploadFile: async (file: File, workspaceUri?: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (workspaceUri) {
+      form.append("workspaceUri", workspaceUri);
+    }
+    const base = import.meta.env.VITE_API_BASE ?? "";
+    const res = await fetch(`${base}/api/files/upload`, {
+      method: "POST",
+      body: form,
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(data?.error || `文件上传失败 (HTTP ${res.status})`);
+    }
+    return data as {
+      ok: boolean;
+      path: string;
+      name: string;
+      size: number;
+      mimeType: string;
+    };
+  },
+
   sendMessage: (
     cascadeId: string,
     items: unknown[],

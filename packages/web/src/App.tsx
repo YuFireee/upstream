@@ -447,6 +447,7 @@ function ChatView() {
             onDraftChange={handleDraftChange}
             defaultModel={settings.defaultModel}
             defaultPlannerType={settings.defaultPlannerType}
+            workspaceUri={currentWorkspaceUri}
           />
         )}
       </div>

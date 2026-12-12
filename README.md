@@ -26,6 +26,7 @@
 ### 3. 全界面中文汉化与移动端体验
 - 完整汉化聊天界面、侧边栏、设置页、模型/工作区/应用选择器、命令与文件权限审批卡片、实时思考与计划面板及通知提示。
 - 新建对话工作区选择器新增 **「无工作区」** 与 **「+ 新建 / 自定义工作区…」**（支持在手机上直接输入电脑路径并自动创建目录）。
+- 支持**上传任意类型文件**（PDF、Word、Excel、代码、压缩包、音视频等，单文件最大 50 MB）：图片继续走原生多模态视觉预览，其他文件自动上传至当前工作区 `.porta-uploads/`（无工作区时保存至 `~/.gemini/antigravity/scratch/porta-uploads/`）并附带本机路径供 Antigravity 直接读取分析。
 - 优化移动端窄屏排版与底部输入区布局（[foundation.css](packages/web/src/styles/foundation.css)、[responsive.css](packages/web/src/styles/responsive.css)）。
 
 ### 4. Tailscale HTTPS 零公网暴露启动器与进程联动
