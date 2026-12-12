@@ -83,11 +83,17 @@ export const api = {
       workspaceInfos?: { workspaceUri: string; gitRootUri?: string }[];
     }>("/api/workspaces"),
 
-  startConversation: (workspaceUri?: string, fileAccessGranted = false) =>
+  startConversation: (
+    workspaceUri?: string,
+    fileAccessGranted = false,
+    options?: { noWorkspace?: boolean; createIfMissing?: boolean },
+  ) =>
     request<{ cascadeId: string }>("/api/conversations", {
       method: "POST",
       body: JSON.stringify({
         ...(workspaceUri ? { workspaceFolderAbsoluteUri: workspaceUri } : {}),
+        ...(options?.noWorkspace ? { noWorkspace: true } : {}),
+        ...(options?.createIfMissing ? { createIfMissing: true } : {}),
         fileAccessGranted,
       }),
     }),

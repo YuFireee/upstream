@@ -129,12 +129,18 @@ export function useChatActions({
 
         // Lazy session creation: create on first message
         if (!cascadeId) {
+          const isNoWorkspace = !currentWorkspaceUri;
           const result = await api.startConversation(
             currentWorkspaceUri || undefined,
             granted,
+            isNoWorkspace
+              ? { noWorkspace: true }
+              : { createIfMissing: true },
           );
           cascadeId = result.cascadeId;
-          navigate(`/${projectSlug}/${cascadeId}`, { replace: true });
+          navigate(`/${projectSlug ?? "unknown"}/${cascadeId}`, {
+            replace: true,
+          });
         }
 
         await api.sendMessage(

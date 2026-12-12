@@ -5,9 +5,15 @@ interface Props {
   workspaces: { uri: string; name: string }[];
   selected: string;
   onSelect: (uri: string) => void;
+  onAddCustom?: (rawPath: string) => void;
 }
 
-export function WorkspaceSelector({ workspaces, selected, onSelect }: Props) {
+export function WorkspaceSelector({
+  workspaces,
+  selected,
+  onSelect,
+  onAddCustom,
+}: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -23,8 +29,9 @@ export function WorkspaceSelector({ workspaces, selected, onSelect }: Props) {
     return () => document.removeEventListener("mousedown", handler);
   }, [open]);
 
-  const activeLabel =
-    workspaces.find((w) => w.uri === selected)?.name ?? "工作区";
+  const activeLabel = !selected
+    ? "无工作区"
+    : (workspaces.find((w) => w.uri === selected)?.name ?? "工作区");
 
   return (
     <div className="model-selector" ref={ref}>
@@ -43,6 +50,15 @@ export function WorkspaceSelector({ workspaces, selected, onSelect }: Props) {
           className="model-selector-dropdown"
           style={{ bottom: "auto", top: "100%", marginTop: 4, marginBottom: 0 }}
         >
+          <button
+            className={`model-option ${!selected ? "active" : ""}`}
+            onClick={() => {
+              onSelect("");
+              setOpen(false);
+            }}
+          >
+            <span className="model-option-label">无工作区</span>
+          </button>
           {workspaces.map((ws) => {
             const isActive = ws.uri === selected;
             return (
@@ -58,6 +74,21 @@ export function WorkspaceSelector({ workspaces, selected, onSelect }: Props) {
               </button>
             );
           })}
+          {onAddCustom && (
+            <button
+              className="model-option"
+              onClick={() => {
+                setOpen(false);
+                const input = window.prompt(
+                  "请输入电脑文件夹路径（目录不存在将自动创建）：\n例如：D:\\projects\\my-app",
+                );
+                if (!input?.trim()) return;
+                onAddCustom(input);
+              }}
+            >
+              <span className="model-option-label">+ 新建 / 自定义工作区…</span>
+            </button>
+          )}
         </div>
       )}
     </div>

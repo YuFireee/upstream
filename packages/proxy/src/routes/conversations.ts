@@ -2,6 +2,8 @@
  * /api/conversations/* routes
  */
 
+import { mkdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import type { Hono } from "hono";
 import type { LSInstance } from "../discovery.js";
 import {
@@ -549,9 +551,35 @@ export function registerConversationRoutes(app: Hono): void {
         );
       }
 
+      const noWorkspace = body.noWorkspace === true;
+      const createIfMissing = body.createIfMissing === true;
+      const rpcBody = { ...body };
+      delete rpcBody.noWorkspace;
+      delete rpcBody.createIfMissing;
+
       // Resolve which LS instance to use based on workspace URI
       let targetInstance: LSInstance | undefined;
-      if (workspaceUri) {
+      if (noWorkspace) {
+        // Explicit "no workspace" conversation — do not auto-inject any workspace URI
+        targetInstance =
+          instances.find((i) => !i.workspaceId) ?? instances[0];
+        workspaceUri = undefined;
+      } else if (workspaceUri) {
+        if (createIfMissing && workspaceUri.startsWith("file://")) {
+          try {
+            const localPath = fileURLToPath(workspaceUri);
+            await mkdir(localPath, { recursive: true });
+          } catch (err) {
+            return c.json(
+              {
+                error: `无法创建工作区目录：${(err as Error).message}`,
+                detail: workspaceUri,
+              },
+              400,
+            );
+          }
+        }
+
         const wsId = normalizeWorkspaceId(uriToWorkspaceId(workspaceUri));
         targetInstance =
           instances.find(
@@ -561,6 +589,9 @@ export function registerConversationRoutes(app: Hono): void {
           instances.filter((i) => !i.workspaceId).length === 1
             ? instances.find((i) => !i.workspaceId)
             : undefined;
+        if (!targetInstance && createIfMissing) {
+          targetInstance = instances[0];
+        }
 
         // Workspace was explicitly requested but no LS owns it — fail clearly
         if (!targetInstance) {
@@ -579,8 +610,9 @@ export function registerConversationRoutes(app: Hono): void {
         workspaceUri = await discoverSingleWorkspaceUri(instances);
       }
 
-      const startWorkspaceUris =
-        bodyWorkspaceUris.length > 0
+      const startWorkspaceUris = noWorkspace
+        ? []
+        : bodyWorkspaceUris.length > 0
           ? bodyWorkspaceUris
           : workspaceUri
             ? [workspaceUri]
@@ -589,11 +621,11 @@ export function registerConversationRoutes(app: Hono): void {
       const data = await rpc.call(
         "StartCascade",
         {
-          ...body,
+          ...rpcBody,
           metadata,
           source:
-            typeof body.source === "string"
-              ? body.source
+            typeof rpcBody.source === "string"
+              ? rpcBody.source
               : "CORTEX_TRAJECTORY_SOURCE_CASCADE_CLIENT",
           ...(workspaceUri ? { workspaceFolderAbsoluteUri: workspaceUri } : {}),
           ...(startWorkspaceUris.length > 0

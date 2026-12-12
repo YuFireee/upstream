@@ -13,7 +13,6 @@ import { ChatPanel } from "./components/ChatPanel";
 import { ChatInput } from "./components/ChatInput";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { WorkspaceSelector } from "./components/WorkspaceSelector";
-import { IconFolder } from "./components/Icons";
 import { useConversations } from "./hooks/useConversations";
 import { usePolling } from "./hooks/usePolling";
 import { useWorkspaces, slugFromUri } from "./hooks/useWorkspaces";
@@ -83,7 +82,7 @@ function ChatView() {
   );
 
   // ── Hooks ──
-  const { workspaces, currentWorkspaceUri } = useWorkspaces(
+  const { workspaces, currentWorkspaceUri, addCustomWorkspace } = useWorkspaces(
     conversations,
     projectSlug,
   );
@@ -412,20 +411,28 @@ function ChatView() {
                   </svg>
                 </div>
                 <div className="chat-empty-text">开始新对话</div>
-                {workspaces.length > 0 && currentWorkspaceUri ? (
-                  <WorkspaceSelector
-                    workspaces={workspaces}
-                    selected={currentWorkspaceUri}
-                    onSelect={(uri) => {
-                      const slug = slugFromUri(uri);
-                      navigate(`/${slug}`);
-                    }}
-                  />
-                ) : (
-                  <div className="chat-empty-project">
-                    <IconFolder size={13} /> {projectSlug ?? "其他"}
-                  </div>
-                )}
+                <WorkspaceSelector
+                  workspaces={workspaces}
+                  selected={currentWorkspaceUri ?? ""}
+                  onSelect={(uri) => {
+                    if (!uri) {
+                      navigate("/unknown");
+                      return;
+                    }
+                    const slug = slugFromUri(uri);
+                    navigate(`/${slug}`);
+                  }}
+                  onAddCustom={(rawPath) => {
+                    const added = addCustomWorkspace(rawPath);
+                    if (!added) {
+                      window.alert(
+                        "路径格式不正确，请输入完整的本地路径，例如：D:\\projects\\my-app",
+                      );
+                      return;
+                    }
+                    navigate(`/${slugFromUri(added.uri)}`);
+                  }}
+                />
               </div>
             )}
           </div>

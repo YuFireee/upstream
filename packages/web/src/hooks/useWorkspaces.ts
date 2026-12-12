@@ -1,9 +1,42 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { api } from "../api/client";
 import {
   workspaceNameFromMetadata,
   workspaceNameFromUri,
 } from "../utils/workspaceNames";
+
+const CUSTOM_WORKSPACES_KEY = "porta-custom-workspaces";
+
+function normalizeWorkspaceInput(raw: string): string | null {
+  const trimmed = raw.trim().replace(/^["']|["']$/g, "").trim();
+  if (!trimmed) return null;
+  if (/^file:\/\//i.test(trimmed)) {
+    return trimmed.replace(/[/\\]+$/, "");
+  }
+  const normalized = trimmed.replace(/\\/g, "/").replace(/\/+$/, "");
+  if (/^[a-zA-Z]:/.test(normalized)) {
+    return `file:///${normalized}`;
+  }
+  if (normalized.startsWith("/")) {
+    return `file://${normalized}`;
+  }
+  return null;
+}
+
+function readCustomWorkspaces(): { uri: string; name: string }[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_WORKSPACES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is { uri: string; name: string } =>
+        Boolean(item && typeof item.uri === "string" && typeof item.name === "string"),
+    );
+  } catch {
+    return [];
+  }
+}
 
 /** Extract a short slug from a workspace URI: file:///home/user/work/porta → porta */
 function slugFromUri(uri: string): string {
@@ -32,6 +65,7 @@ interface ConversationEntry {
 interface UseWorkspacesResult {
   workspaces: { uri: string; name: string }[];
   currentWorkspaceUri: string | undefined;
+  addCustomWorkspace: (rawPath: string) => { uri: string; name: string } | null;
 }
 
 /**
@@ -42,10 +76,29 @@ export function useWorkspaces(
   conversations: ConversationEntry[],
   projectSlug: string | undefined,
 ): UseWorkspacesResult {
-  const [workspaces, setWorkspaces] = useState<{ uri: string; name: string }[]>(
-    [],
-  );
+  const [apiWorkspaces, setApiWorkspaces] = useState<
+    { uri: string; name: string }[]
+  >([]);
+  const [customWorkspaces, setCustomWorkspaces] = useState<
+    { uri: string; name: string }[]
+  >(() => readCustomWorkspaces());
   const wsInitialized = useRef(false);
+
+  const addCustomWorkspace = useCallback((rawPath: string) => {
+    const uri = normalizeWorkspaceInput(rawPath);
+    if (!uri) return null;
+    const entry = { uri, name: workspaceNameFromUri(uri) };
+    setCustomWorkspaces((prev) => {
+      const next = [entry, ...prev.filter((w) => w.uri !== uri)];
+      try {
+        localStorage.setItem(CUSTOM_WORKSPACES_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+    return entry;
+  }, []);
 
   useEffect(() => {
     // Collect from conversations and track their last modified time
@@ -98,7 +151,7 @@ export function useWorkspaces(
           return timeB - timeA;
         });
 
-        setWorkspaces(list);
+        setApiWorkspaces(list);
         wsInitialized.current = true;
       })
       .catch(() => {
@@ -108,17 +161,29 @@ export function useWorkspaces(
           const timeB = workspaceRecency.get(b.uri) ?? 0;
           return timeB - timeA;
         });
-        setWorkspaces(list);
+        setApiWorkspaces(list);
         wsInitialized.current = true;
       });
   }, [conversations]);
 
+  const workspaces = useMemo(() => {
+    const merged = new Map<string, { uri: string; name: string }>();
+    for (const w of apiWorkspaces) merged.set(w.uri, w);
+    for (const w of customWorkspaces) {
+      if (!merged.has(w.uri)) merged.set(w.uri, w);
+    }
+    return Array.from(merged.values());
+  }, [apiWorkspaces, customWorkspaces]);
+
   const currentWorkspaceUri = useMemo(
-    () => (projectSlug ? uriFromSlug(projectSlug, workspaces) : undefined),
+    () =>
+      projectSlug && projectSlug !== "unknown"
+        ? uriFromSlug(projectSlug, workspaces)
+        : undefined,
     [projectSlug, workspaces],
   );
 
-  return { workspaces, currentWorkspaceUri };
+  return { workspaces, currentWorkspaceUri, addCustomWorkspace };
 }
 
 export { slugFromUri, uriFromSlug };
